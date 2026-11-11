@@ -1,0 +1,41 @@
+# 操作系统生成的临时文件。
+.DS_Store
+._*
+.Trash-*/
+.nfs*
+
+# 编辑器的交换文件和备份文件。
+*.swp
+*.swo
+*~
+
+# 仓库根目录下的本地 Git worktree。
+/.worktrees/
+
+# 本地环境变量；示例文件保留在版本管理中。
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Python 环境和缓存。
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node.js 依赖和测试覆盖率产物。
+node_modules/
+coverage/
+
+# 按项目实际情况补充构建产物目录，保留依赖锁文件。
+
+# Agent 协调账本只保留在本机。
+/.agent-coordination/
+
+# dist/ 是随插件分发的预构建产物，必须保留在版本管理中。

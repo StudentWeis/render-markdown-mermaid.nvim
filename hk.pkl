@@ -1,0 +1,101 @@
+// 通用文件检查；需要 uv，按项目需要补充语言专用检查。
+amends "package://github.com/jdx/hk/releases/download/v2.9.0/hk@2.9.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.9.0/hk@2.9.0#/Builtins.pkl"
+
+min_hk_version = "2.9.0"
+fail_fast = false
+local ruff = "uvx --from ruff==0.17.4 ruff"
+
+// 修复后暂停提交，审阅 diff 并手动暂存；隔离部分暂存文件中的未暂存改动。
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stage = false
+    fail_on_fix = true
+    stash = "git"
+  }
+}
+
+steps {
+  // 解析器沿用上游实现，由 uv 隔离提供，无需额外的 hook runner。
+  ["check-toml"] {
+    glob = "**/*.toml"
+    check = new CommandSpec {
+      command = "uvx --from pre-commit-hooks==6.0.0 check-toml {{files}}"
+      effect = "read"
+    }
+  }
+  ["check-json"] {
+    glob = "**/*.json"
+    check = new CommandSpec {
+      command = "uvx --from pre-commit-hooks==6.0.0 check-json {{files}}"
+      effect = "read"
+    }
+  }
+  ["check-added-large-files"] = (Builtins.check_added_large_files) { allow_binary = true }
+  ["check-merge-conflict"] = Builtins.check_merge_conflict
+  ["check-case-conflict"] = (Builtins.check_case_conflict) { allow_binary = true }
+  // 行尾空白可能属于字符串或代码示例，只由理解语法的格式化器处理。
+  ["end-of-file-fixer"] = Builtins.newlines
+  ["mixed-line-ending"] {
+    types = List("text")
+    // 连同统一的 CRLF 也转换为 LF，与原 --fix=lf 行为一致。
+    check = new CommandSpec {
+      command = #"python3 -c 'import sys; from pathlib import Path; sys.exit(any(b"\r" in Path(p).read_bytes() for p in sys.argv[1:]))' {{files}}"#
+      effect = "read"
+    }
+    // 上游修复成功也返回 1；再检查结果，只有仍含 CR 或读取失败才报错。
+    fix = new CommandSpec {
+      command = "uvx --from pre-commit-hooks==6.0.0 mixed-line-ending --fix=lf {{files}} || \(check.command)"
+      effect = "write"
+    }
+  }
+  ["fix-byte-order-marker"] = Builtins.byte_order_marker
+  ["check-symlinks"] = Builtins.check_symlinks
+  ["destroyed-symlinks"] = Builtins.destroyed_symlinks
+  ["check-yaml"] {
+    glob = List("**/*.yaml", "**/*.yml")
+    check = new CommandSpec {
+      command = "uvx --from pre-commit-hooks==6.0.0 check-yaml {{files}}"
+      effect = "read"
+    }
+  }
+  // Language-aware formatters own whitespace; generated output is never formatted.
+  ["prettier"] {
+    glob = List("**/*.mjs", "**/*.json", "**/*.md", "**/*.yaml", "**/*.yml")
+    exclude = List("dist/**", "package-lock.json")
+    exclusive = true
+    check = new CommandSpec {
+      command = "./node_modules/.bin/prettier --check {{files}}"
+      effect = "read"
+    }
+    fix = new CommandSpec {
+      command = "./node_modules/.bin/prettier --write {{files}}"
+      effect = "write"
+    }
+  }
+  ["stylua"] {
+    glob = "**/*.lua"
+    exclusive = true
+    check = new CommandSpec {
+      command = "stylua --check {{files}}"
+      effect = "read"
+    }
+    fix = new CommandSpec {
+      command = "stylua {{files}}"
+      effect = "write"
+    }
+  }
+  ["ruff"] {
+    glob = "**/*.py"
+    exclusive = true
+    check = new CommandSpec {
+      command = "\(ruff) check --force-exclude {{files}} && \(ruff) format --check --force-exclude {{files}}"
+      effect = "read"
+    }
+    fix = new CommandSpec {
+      command = "\(ruff) check --fix --force-exclude {{files}} && \(ruff) format --force-exclude {{files}}"
+      effect = "write"
+    }
+  }
+}

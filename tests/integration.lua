@@ -1,0 +1,146 @@
+vim.opt.runtimepath:prepend(vim.fn.getcwd())
+for path in (vim.env.NVIM_TEST_RTP or ''):gmatch('[^:]+') do
+    vim.opt.runtimepath:append(path)
+end
+
+local function run()
+    local mermaid = require('render_markdown_mermaid')
+    local markdown = require('render-markdown')
+    local node_calls, system = 0, vim.system
+    vim.system = function(...)
+        node_calls = node_calls + 1
+        return system(...)
+    end
+    mermaid.setup()
+    -- Run the async path separately with a long debounce. Other interactions
+    -- use zero to avoid testing upstream's native toggle throttling instead.
+    local debounce = tonumber(vim.env.NVIM_TEST_DEBOUNCE or '0')
+    markdown.setup({
+        debounce = debounce,
+        render_modes = true,
+        anti_conceal = { enabled = false },
+        custom_handlers = {
+            markdown = {
+                extends = true,
+                parse = function(ctx)
+                    local marks = mermaid.parse(ctx)
+                    -- Represents another custom handler sharing the single slot.
+                    marks[#marks + 1] = {
+                        conceal = false,
+                        start_row = 0,
+                        start_col = 0,
+                        opts = { virt_text = { { ' COMPOSED', 'Comment' } } },
+                    }
+                    return marks
+                end,
+            },
+        },
+    })
+    vim.cmd('runtime plugin/render-markdown.lua')
+    local buf = vim.api.nvim_create_buf(true, false)
+    vim.api.nvim_set_current_buf(buf)
+    vim.bo[buf].filetype = 'markdown'
+    local source = {
+        '# Architecture',
+        '',
+        '```mermaid',
+        'sequenceDiagram',
+        ' participant A as 用户',
+        ' participant B as 服务',
+        ' A->>B: 请求',
+        ' B-->>A: 返回',
+        '```',
+        '',
+        '| Column | Value |',
+        '| --- | --- |',
+        '| A | B |',
+        '',
+        'End',
+    }
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, source)
+    local ns = vim.api.nvim_get_namespaces()['render-markdown.nvim']
+    local function marks()
+        return vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })
+    end
+    local function preview()
+        for _, mark in ipairs(marks()) do
+            if mark[4].virt_lines and vim.inspect(mark[4].virt_lines):find('用户') then
+                return mark
+            end
+        end
+    end
+    local function wait(predicate, message)
+        assert(vim.wait(6000, predicate, 10), message)
+    end
+    markdown.render({ buf = buf })
+    wait(preview, 'Asynchronous preview was not applied through render-markdown')
+    assert(preview()[2] == 2)
+    assert(vim.inspect(marks()):find('COMPOSED'), 'Composed custom handler was lost')
+    assert(#marks() > 2, 'Builtin Markdown marks were lost')
+    assert(vim.deep_equal(source, vim.api.nvim_buf_get_lines(buf, 0, -1, false)), 'Source changed')
+    assert(node_calls == 1, 'Duplicate Node conversions')
+
+    if debounce > 0 then
+        print('PASS real render-markdown: async completion with debounce=' .. debounce)
+        return
+    end
+
+    -- Turn off while no further edit is needed, then turn on from cached content.
+    markdown.disable()
+    wait(function()
+        return #marks() == 0
+    end, 'Marks survived global disable')
+    markdown.enable()
+    wait(preview, 'Preview did not return after enable')
+    assert(node_calls == 1)
+
+    vim.api.nvim_buf_set_lines(buf, 0, 0, false, { 'New paragraph', '' })
+    markdown.render({ buf = buf })
+    wait(function()
+        return preview() and preview()[2] == 4
+    end, 'Preview did not move with source')
+    assert(node_calls == 1, 'Editing unrelated prose invalidated conversion cache')
+
+    -- Per-buffer disabling must not be undone by a late asynchronous refresh.
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '```mermaid', 'graph LR', ' A[New]-->B[Diagram]', '```' })
+    markdown.render({ buf = buf })
+    wait(function()
+        return node_calls == 2
+    end, 'New conversion was not started')
+    markdown.buf_disable()
+    wait(function()
+        return #marks() == 0
+    end, 'Marks survived buffer disable')
+    vim.wait(1000, function()
+        return false
+    end, 10)
+    assert(#marks() == 0, 'Late completion reenabled a disabled buffer')
+    markdown.buf_enable()
+    wait(function()
+        for _, mark in ipairs(marks()) do
+            if mark[4].virt_lines and vim.inspect(mark[4].virt_lines):find('Diagram') then
+                return true
+            end
+        end
+    end, 'New diagram did not return after buffer enable')
+
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '# No diagram', '', 'Only text' })
+    markdown.render({ buf = buf })
+    wait(function()
+        for _, mark in ipairs(marks()) do
+            if mark[4].virt_lines then
+                return false
+            end
+        end
+        return #mermaid.info(buf).diagrams == 0
+    end, 'Preview survived fence deletion')
+    vim.api.nvim_buf_delete(buf, { force = true })
+    print('PASS real render-markdown: async, debounce, composition, toggles, cache, deletion')
+end
+
+local ok, err = xpcall(run, debug.traceback)
+if not ok then
+    io.stderr:write(err .. '\n')
+    vim.cmd('cquit 1')
+end
+vim.cmd('qa!')

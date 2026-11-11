@@ -1,0 +1,28 @@
+{
+  "name": "render-markdown-mermaid.nvim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "lovely-mermaid character previews through render-markdown.nvim custom handlers",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "format": "hk fix --all --no-stage",
+    "format:check": "hk check --all --check",
+    "check:dist": "node scripts/build.mjs --check",
+    "test:integration": "node scripts/test-integration.mjs",
+    "test:terminal": "python3 tests/terminal.py",
+    "test": "node --test tests/bridge.test.mjs && nvim --headless -u NONE -l tests/run.lua",
+    "check": "npm run format:check && npm run check:dist && npm test"
+  },
+  "dependencies": {
+    "lovely-mermaid": "0.3.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "prettier": "3.6.2"
+  }
+}
