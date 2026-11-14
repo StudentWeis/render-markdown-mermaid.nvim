@@ -1,8 +1,8 @@
 // 通用文件检查；需要 uv，按项目需要补充语言专用检查。
-amends "package://github.com/jdx/hk/releases/download/v2.9.0/hk@2.9.0#/Config.pkl"
-import "package://github.com/jdx/hk/releases/download/v2.9.0/hk@2.9.0#/Builtins.pkl"
+amends "package://github.com/jdx/hk/releases/download/v2.12.0/hk@2.12.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.12.0/hk@2.12.0#/Builtins.pkl"
 
-min_hk_version = "2.9.0"
+min_hk_version = "2.12.0"
 fail_fast = false
 local ruff = "uvx --from ruff==0.17.4 ruff"
 
