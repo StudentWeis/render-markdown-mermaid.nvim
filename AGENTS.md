@@ -27,3 +27,7 @@ Use `npm run format` to fix eligible tracked and untracked files without staging
 Run `npm run test:integration` with render-markdown on runtimepath. The suite separates asynchronous refresh under a long debounce from toggle tests with debounce zero, because upstream can drop native toggle requests inside its throttle window. Run `npm run test:terminal` on macOS/Linux for real terminal cells, Chinese footer, toggles, insert mode, and unchanged source. This uses Python 3's standard library, not a personal test harness.
 
 Before distribution, test the minimum supported Neovim/Node versions, the exact render-markdown minimum release, an installation without node_modules, and reproducible prebuilt output. Do not claim Linux or terminal/font coverage from macOS-only tests.
+
+## Contribution Workflow
+
+Follow [contribution-flow](.agents/skills/contribution-flow/SKILL.md) for branches, commits, PRs, pre-merge squash-rebase, and merge authorization.
