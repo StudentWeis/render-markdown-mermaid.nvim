@@ -20,7 +20,7 @@ Commit bridge source, exact dependency lockfile, prebuilt `dist/render.mjs`, and
 
 ## Checks
 
-Contributor setup requires hk >= 2.15.0, uv, Python 3, and StyLua in addition to Node. Run `npm ci` and `hk install`. Formatting and common file checks are declared in `hk.pkl`: Prettier handles JavaScript/JSON/Markdown/YAML, StyLua handles Lua, and pinned Ruff handles Python linting and formatting. Preserve Markdown prose wrapping and embedded code examples; do not format generated `dist/` or the npm lockfile.
+Contributor setup requires hk >= 2.16.0, uv, Python 3, and StyLua in addition to Node. Run `npm ci` and `hk install`. Formatting and common file checks are declared in `hk.pkl`: Prettier handles JavaScript/JSON/Markdown/YAML, StyLua handles Lua, and pinned Ruff handles Python linting and formatting. Preserve Markdown prose wrapping and embedded code examples; do not format generated `dist/` or the npm lockfile.
 
 Use `npm run format` to fix eligible tracked and untracked files without staging, and `npm run format:check` for read-only checks. `npm run check` includes these checks, prebuilt verification, and tests. The pre-commit hook fixes files but stops after changes; review the diff and stage it manually. Tests require a Markdown parser on runtimepath. Extra dependency directories can be supplied through colon-separated `NVIM_TEST_RTP`.
 
