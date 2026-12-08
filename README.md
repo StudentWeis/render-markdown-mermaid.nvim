@@ -124,7 +124,7 @@ Plugin code is MIT licensed. Bundled lovely-mermaid is Apache-2.0 licensed; its 
 
 ## Development and verification
 
-Contributor tools are Git, hk >= 2.15.0, uv, Python 3, and StyLua, in addition to Node. Prettier is installed from the npm lockfile; hk obtains pinned Python checkers through uv. These tools are not needed to use the prebuilt plugin.
+Contributor tools are Git, hk >= 2.16.0, uv, Python 3, and StyLua, in addition to Node. Prettier is installed from the npm lockfile; hk obtains pinned Python checkers through uv. These tools are not needed to use the prebuilt plugin.
 
 In a Git checkout, install development dependencies and the local Git hook:
 
