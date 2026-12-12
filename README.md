@@ -20,7 +20,7 @@ Add the extension as a dependency of your existing render-markdown configuration
 {
     'MeanderingProgrammer/render-markdown.nvim',
     dependencies = {
-        'StudentWeis/render-markdown-mermaid.nvim',
+        'weihyo/render-markdown-mermaid.nvim',
     },
     config = function()
         local mermaid = require('render_markdown_mermaid')
