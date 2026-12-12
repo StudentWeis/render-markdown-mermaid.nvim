@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-dist:
+    name: Format, lint, and prebuilt artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install StyLua
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.local/bin"
+          curl -fsSL "https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-linux-x86_64.zip" -o /tmp/stylua.zip
+          unzip -q /tmp/stylua.zip -d "${HOME}/.local/bin"
+          chmod +x "${HOME}/.local/bin/stylua"
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+
+      - name: Install npm devDependencies
+        run: npm ci
+
+      - name: Check prebuilt artifacts match locked sources
+        run: npm run check:dist
+
+      - name: Check formatting and linting
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/prettier --check .
+          stylua --check .
+          uvx --from ruff==0.17.4 ruff check --force-exclude .
+          uvx --from ruff==0.17.4 ruff format --check --force-exclude .
+
+  test:
+    name: Tests (${{ matrix.os }}, Neovim ${{ matrix.nvim }}, Node ${{ matrix.node }}, render-markdown ${{ matrix.render_markdown }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            nvim: v0.11.5
+            nvim_asset: nvim-linux-x86_64.tar.gz
+            nvim_dir: nvim-linux-x86_64
+            node: 22
+            render_markdown: v8.14.0
+          - os: ubuntu-latest
+            nvim: stable
+            nvim_asset: nvim-linux-x86_64.tar.gz
+            nvim_dir: nvim-linux-x86_64
+            node: 24
+            render_markdown: v8.15.0
+          - os: macos-latest
+            nvim: stable
+            nvim_asset: nvim-macos-arm64.tar.gz
+            nvim_dir: nvim-macos-arm64
+            node: 24
+            render_markdown: v8.15.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install Neovim ${{ matrix.nvim }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/neovim/neovim/releases/download/${{ matrix.nvim }}/${{ matrix.nvim_asset }}" -o /tmp/nvim.tar.gz
+          mkdir -p "${RUNNER_TEMP}/nvim"
+          tar -xzf /tmp/nvim.tar.gz -C "${RUNNER_TEMP}/nvim"
+          echo "${RUNNER_TEMP}/nvim/${{ matrix.nvim_dir }}/bin" >> "${GITHUB_PATH}"
+
+      - name: Checkout render-markdown.nvim ${{ matrix.render_markdown }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "${{ matrix.render_markdown }}" \
+            https://github.com/MeanderingProgrammer/render-markdown.nvim.git \
+            "${RUNNER_TEMP}/render-markdown.nvim"
+
+      - name: Run bridge and Lua unit tests (without node_modules)
+        run: npm test
+
+      - name: Run integration and terminal tests (without node_modules)
+        env:
+          NVIM_TEST_RTP: ${{ runner.temp }}/render-markdown.nvim
+        run: |
+          npm run test:integration
+          npm run test:terminal

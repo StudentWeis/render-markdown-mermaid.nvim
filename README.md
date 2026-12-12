@@ -4,17 +4,49 @@ Preview Mermaid diagrams as Unicode character art above their source in Neovim. 
 
 The plugin ships a prebuilt bridge. Users need Node, but do not need npm, a build hook, a browser, an image protocol, or Mermaid CLI.
 
+## Example
+
+Source in Markdown:
+
+````markdown
+```mermaid
+sequenceDiagram
+    participant A as Client
+    participant B as Server
+    A->>B: Request
+    B-->>A: Response
+```
+````
+
+Preview rendered above the fence with semantic highlight groups:
+
+```text
+┌────────┐ ┌────────┐
+│ Client │ │ Server │
+└────┬───┘ └────┬───┘
+     │          │
+     │ Request  │
+     ├─────────▶│
+     │          │
+     │ Response │
+     │◄╌╌╌╌╌╌╌╌╌┤
+     │          │
+┌────┴───┐ ┌────┴───┐
+│ Client │ │ Server │
+└────────┘ └────────┘
+```
+
 ## Requirements
 
 - Neovim >= 0.11.5.
 - Node >= 22, available as `node` or configured with an executable path.
-- render-markdown.nvim >= 8.14.0.
+- render-markdown.nvim >= 8.14.0 (8.15.0+ enables per-buffer `api.get(buf)` checks).
 - A Markdown Tree-sitter parser. Install `markdown_inline` too for normal render-markdown functionality; this extension does not need a Mermaid parser.
 - macOS or Linux. Glyph appearance and ambiguous-width characters depend on the terminal and font.
 
 ## Installation
 
-Add the extension as a dependency of your existing render-markdown configuration. For example, with lazy.nvim:
+Add the extension as a dependency of your existing render-markdown configuration. With lazy.nvim, merging via `opts` preserves your other render-markdown settings and any existing markdown custom handler:
 
 ```lua
 {
@@ -22,28 +54,32 @@ Add the extension as a dependency of your existing render-markdown configuration
     dependencies = {
         'weihyo/render-markdown-mermaid.nvim',
     },
-    config = function()
+    opts = function(_, opts)
         local mermaid = require('render_markdown_mermaid')
         mermaid.setup()
-        require('render-markdown').setup({
-            custom_handlers = {
-                markdown = {
-                    extends = true,
-                    parse = mermaid.parse,
-                },
-            },
-        })
+        opts.custom_handlers = opts.custom_handlers or {}
+        local previous = opts.custom_handlers.markdown
+        opts.custom_handlers.markdown = {
+            extends = true,
+            parse = function(ctx)
+                local marks = previous and previous.parse(ctx) or {}
+                vim.list_extend(marks, mermaid.parse(ctx))
+                return marks
+            end,
+        }
     end,
 }
 ```
 
-Merge this into your existing setup; do not create a second render-markdown setup that discards your other settings. Do not add an npm build hook. For local development, use `{ dir = vim.fn.expand('~/Projects/render-markdown-mermaid.nvim') }` as the dependency instead of the GitHub repository string.
+If you configure render-markdown directly with `config = function()`, register `mermaid.setup()` and set `custom_handlers.markdown = { extends = true, parse = mermaid.parse }` inside your existing `require('render-markdown').setup(...)` call.
+
+Do not create a second render-markdown setup that discards your other settings, and do not add an npm build hook. For local development, use `{ dir = vim.fn.expand('~/Projects/render-markdown-mermaid.nvim') }` as the dependency instead of the GitHub repository string.
 
 If another plugin with the same repository tail name is installed, give this dependency an explicit, distinct plugin-manager name.
 
 ## Usage
 
-Open a Markdown file containing an unindented, closed Mermaid fence:
+Open a Markdown file containing an unindented, closed Mermaid fence (language matching is case-insensitive, e.g. `mermaid` or `Mermaid`):
 
 ````markdown
 ```mermaid
@@ -52,13 +88,13 @@ graph LR
 ```
 ````
 
-The first parse keeps the source while Node converts it asynchronously. Later parses show the diagram above the fence. The source remains editable and is never replaced.
+The first parse keeps the source while a pooled Node worker converts it asynchronously. Later parses show the diagram above the fence with semantic highlight groups. The source remains editable and is never replaced.
 
-Use render-markdown's own toggle, buffer toggle, and mode configuration. There is no second Mermaid enable state. The preview uses `conceal = false`, so entering the fence does not hide it; leaving render-markdown's configured render modes does.
+Use render-markdown's own toggle, buffer toggle, and mode configuration. There is no second Mermaid enable state. The preview uses `conceal = false`, so entering the fence does not hide it; leaving render-markdown's configured render modes does. If an asynchronous conversion finishes while the buffer is hidden or in a non-rendering mode, returning to the buffer or rendering mode automatically triggers a refresh.
 
-Only unindented top-level fences in the main Markdown tree are supported. Unclosed fences, list/quote fences, and Markdown injected inside another code block remain source-only. Unsupported Mermaid syntax, parsing warnings, errors, and timeouts also remain source-only.
+Only unindented top-level fences in a top-level Markdown tree are supported. Unclosed fences, indented fences (including list/quote fences and top-level 1–3 space indented fences), and Markdown fences nested inside another Markdown code block remain source-only. Top-level Markdown injections inside non-Markdown host filetypes (such as Quarto or chat buffers) are supported. Unsupported Mermaid syntax, errors, timeouts, and by default parsing warnings remain source-only.
 
-A diagram wider than the narrowest window showing that buffer in the current tab is not displayed. The successful conversion stays cached, so widening or closing the narrow split can display it without another conversion. Images, browser previews, long-diagram navigation, and other rendering backends are outside this plugin's scope.
+A diagram wider than the narrowest non-floating window showing that buffer in the current tab is not displayed. The successful conversion stays cached, so widening, closing the narrow split, or switching to a wider tab displays it without another conversion. Images, browser previews, long-diagram navigation, and other rendering backends are outside this plugin's scope.
 
 ## Existing custom handlers
 
@@ -82,7 +118,7 @@ require('render-markdown').setup({
 })
 ```
 
-Here `my_code_frame_parser` is your existing function returning render-markdown marks. Pass `ctx` unchanged, including its `last` field. The extension does not invoke render-markdown setup or manage extmarks itself.
+Here `my_code_frame_parser` is your existing function returning render-markdown marks. Pass `ctx` unchanged, including its `last` field when present. The extension does not invoke render-markdown setup or manage extmarks itself.
 
 ## Configuration
 
@@ -94,27 +130,51 @@ require('render_markdown_mermaid').setup({
     timeout = 2000,
     cache_size = 128,
     max_concurrent = 2,
+    allow_warnings = false,
+    highlights = {
+        border = 'RenderMarkdownMermaidBorder',
+        text = 'RenderMarkdownMermaidText',
+        edge = 'RenderMarkdownMermaidEdge',
+        edgeLabel = 'RenderMarkdownMermaidEdgeLabel',
+        title = 'RenderMarkdownMermaidTitle',
+        none = 'RenderMarkdownMermaidNone',
+    },
 })
 ```
 
 - `node`: executable name or path, passed directly without a shell. Use a path if your environment-manager shim is slow or needs a project context.
-- `timeout`: milliseconds allowed for one conversion.
+- `timeout`: milliseconds allowed for one conversion before terminating its worker and reporting a timeout.
 - `cache_size`: maximum completed source results in the shared LRU cache. Live buffers also retain the results they currently reference.
-- `max_concurrent`: maximum active conversions per buffer. Duplicate fences in one buffer share a conversion; concurrent jobs across different buffers are independent.
+- `max_concurrent`: maximum active conversions per buffer. Conversions prioritize fences visible in the current tab before off-screen fences and reuse pooled on-demand Node workers that exit automatically after an idle period. Duplicate fences in one buffer share a conversion; concurrent jobs across different buffers are independent.
+- `allow_warnings`: when `false` (default), lovely-mermaid warnings reject partial output and fall back to source. When `true`, partial output is still displayed and warnings are recorded in `:MermaidPreviewInfo`.
+- `highlights`: highlight group assigned to each semantic role from lovely-mermaid (`border`, `text`, `edge`, `edgeLabel`, `title`, `none`).
 
-Successes and failures are cached by source. Editing unrelated prose or moving a fence does not rerun conversion. Calling `setup()` again cancels the old renderer and clears its state. There are no output-affecting backend options in this version.
+Default highlight groups are defined with `default = true` and refreshed on `ColorScheme`:
 
-Asynchronous refresh uses bounded public-API retries until a subsequent handler parse acknowledges completion. Use render-markdown debounce <= 1500 ms. The extension does not change upstream throttling: native toggle requests issued inside that window may themselves be dropped by render-markdown.
+| Highlight group                  | Default link |
+| -------------------------------- | ------------ |
+| `RenderMarkdownMermaidBorder`    | `Comment`    |
+| `RenderMarkdownMermaidText`      | `Normal`     |
+| `RenderMarkdownMermaidEdge`      | `Operator`   |
+| `RenderMarkdownMermaidEdgeLabel` | `Special`    |
+| `RenderMarkdownMermaidTitle`     | `Title`      |
+| `RenderMarkdownMermaidNone`      | `Normal`     |
+
+Successes and failures are cached by source. Editing unrelated prose or moving a fence does not rerun conversion. Calling `setup()` again disposes active workers and clears cached results.
+
+Asynchronous refresh uses bounded public-API retries until a subsequent handler parse acknowledges completion, and retries once when re-entering a buffer, window, or rendering mode if completion occurred while hidden or non-rendering. With render-markdown 8.14.0, use debounce <= 1500 ms (render-markdown >= 8.15.0 skips debounce on forced API refreshes).
 
 ## Diagnostics
 
-- `:checkhealth render_markdown_mermaid`: check Neovim, Node, the bridge, the public render-markdown API, and the Markdown parser.
-- `:MermaidPreviewInfo`: show fence line numbers, conversion states, errors, width fallback, and refresh errors for the current buffer.
-- `:MermaidPreviewRetry`: cancel current work, clear the shared cache, and request refreshes for tracked buffers. Use this after fixing Node or restoring a missing bridge.
+- `:checkhealth render_markdown_mermaid`: check Neovim, Node version, prebuilt bridge presence and smoke execution, the public render-markdown API, and the Markdown parser.
+- `:MermaidPreviewInfo`: show a formatted summary of fence line numbers, conversion states, diagram/window widths, warnings, errors, and refresh errors for the current buffer.
+- `:MermaidPreviewRetry`: dispose current workers, clear the shared cache, and request refreshes for tracked buffers. Use this after fixing Node or restoring a missing bridge.
 
-The Lua equivalents are `require('render_markdown_mermaid').info(buf)` and `require('render_markdown_mermaid').retry()`. The buffer argument is optional. Retry is global because the content cache is shared; it does not enable disabled rendering.
+Commands are registered automatically through `plugin/render_markdown_mermaid.lua`, and `:help render-markdown-mermaid` provides full offline documentation.
 
-Warnings intentionally reject partial output in this version. Errors are queryable rather than repeatedly shown as notifications while you edit.
+The Lua equivalents are `require('render_markdown_mermaid').info(buf)` (returning structured data) and `require('render_markdown_mermaid').retry()`. The buffer argument is optional. Retry is global because the content cache is shared; it does not enable disabled rendering.
+
+Errors are queryable rather than repeatedly shown as notifications while you edit.
 
 ## Prebuilt bridge and licenses
 
@@ -146,7 +206,7 @@ Prettier formats JavaScript, JSON, Markdown, and YAML; StyLua formats Lua; Ruff 
 
 The pre-commit hook uses the same checks and can fix files. If it changes anything, the commit stops without staging the fixes. Review the diff and stage the changes manually before retrying. Hooks do not run the full Neovim test suite; run `npm run check` before committing behavior changes.
 
-`npm run check` also verifies byte-for-byte prebuilt output, tests the bridge copied outside the project without module lookup, and runs Lua lifecycle and real-conversion tests. Node's built-in test runner is used; no JavaScript test framework is required. Neovim tests require a Markdown parser on runtimepath.
+`npm run check` also verifies byte-for-byte prebuilt output, tests the bridge copied outside the project without module lookup (both one-shot and `--worker` modes), and runs Lua lifecycle and real-conversion tests. Node's built-in test runner is used; no JavaScript test framework is required. Neovim tests require a Markdown parser on runtimepath.
 
 To run against a separate render-markdown checkout and parser installation:
 
@@ -156,7 +216,9 @@ npm run test:integration
 npm run test:terminal
 ```
 
-The integration suite verifies real extmarks, built-in/custom handler composition, toggles, deletion, cache reuse, and asynchronous completion with a long debounce. The terminal suite additionally uses Python 3's standard library and a real PTY to verify Chinese sequence-diagram footers, screen cleanup, insert-mode behavior, and unchanged source. Set `NVIM` for these two suites to use a particular Neovim executable.
+The integration suite verifies real extmarks, semantic highlights, built-in/custom handler composition, toggles, hidden-buffer refresh recovery, deletion, cache reuse, and asynchronous completion with a long debounce. The terminal suite additionally uses Python 3's standard library and a real PTY to verify Chinese sequence-diagram footers, screen cleanup, insert-mode behavior, and unchanged source. Set `NVIM` for these two suites to use a particular Neovim executable.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs formatting, linting, `check:dist`, and the full bridge/Lua/integration/terminal suites across Linux and macOS without `node_modules`, covering minimum supported runtimes (Neovim 0.11.5, Node 22, render-markdown.nvim 8.14.0) and current stable releases.
 
 Before distributing a version:
 
