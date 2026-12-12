@@ -38,4 +38,7 @@ coverage/
 # Agent 协调账本只保留在本机。
 /.agent-coordination/
 
+# 本地生成的 Vimdoc 帮助标签。
+/doc/tags
+
 # dist/ 是随插件分发的预构建产物，必须保留在版本管理中。

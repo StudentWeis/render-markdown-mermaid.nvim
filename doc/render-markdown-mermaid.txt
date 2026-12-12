@@ -1,0 +1,167 @@
+*render-markdown-mermaid.txt*  Unicode Mermaid previews for render-markdown.nvim
+
+==============================================================================
+CONTENTS                                    *render-markdown-mermaid-contents*
+
+  1. Overview ............................ |render-markdown-mermaid-overview|
+  2. Requirements .................... |render-markdown-mermaid-requirements|
+  3. Setup .................................. |render-markdown-mermaid-setup|
+  4. Configuration ......................... |render-markdown-mermaid-config|
+  5. Highlights ........................ |render-markdown-mermaid-highlights|
+  6. Commands ............................ |render-markdown-mermaid-commands|
+  7. Lua API .................................. |render-markdown-mermaid-api|
+  8. Diagnostics ........................... |render-markdown-mermaid-health|
+
+==============================================================================
+1. OVERVIEW                                 *render-markdown-mermaid-overview*
+
+render-markdown-mermaid.nvim previews Mermaid code fences as Unicode character
+art above their source in Neovim. It uses a prebuilt lovely-mermaid bridge and
+returns marks through render-markdown.nvim's custom handler interface.
+
+No npm installation, build hook, browser, image protocol, or Mermaid CLI is
+required. Source text is never modified.
+
+==============================================================================
+2. REQUIREMENTS                         *render-markdown-mermaid-requirements*
+
+- Neovim >= 0.11.5
+- Node >= 22 (on PATH as `node`, or configured via `node`)
+- render-markdown.nvim >= 8.14.0 (8.15.0+ enables per-buffer `api.get(buf)`)
+- Markdown Tree-sitter parser (`markdown`)
+- macOS or Linux
+
+==============================================================================
+3. SETUP                                       *render-markdown-mermaid-setup*
+
+Add render-markdown-mermaid.nvim as a dependency of render-markdown.nvim and
+wire `require('render_markdown_mermaid').parse` into `custom_handlers.markdown`:
+>lua
+    {
+        'MeanderingProgrammer/render-markdown.nvim',
+        dependencies = {
+            'weihyo/render-markdown-mermaid.nvim',
+        },
+        opts = function(_, opts)
+            local mermaid = require('render_markdown_mermaid')
+            mermaid.setup()
+            opts.custom_handlers = opts.custom_handlers or {}
+            local previous = opts.custom_handlers.markdown
+            opts.custom_handlers.markdown = {
+                extends = true,
+                parse = function(ctx)
+                    local marks = previous and previous.parse(ctx) or {}
+                    vim.list_extend(marks, mermaid.parse(ctx))
+                    return marks
+                end,
+            }
+        end,
+    }
+<
+Only unindented, closed top-level Mermaid fences are rendered (case-insensitive
+info string such as `mermaid` or `Mermaid`). Indented fences, unclosed fences,
+and Markdown fences nested inside another Markdown code block remain
+source-only. Top-level Markdown injections inside non-Markdown host filetypes
+(such as Quarto or chat buffers) are supported.
+
+==============================================================================
+4. CONFIGURATION                              *render-markdown-mermaid-config*
+
+All fields in `require('render_markdown_mermaid').setup(opts)` are optional:
+>lua
+    require('render_markdown_mermaid').setup({
+        node = 'node',
+        timeout = 2000,
+        cache_size = 128,
+        max_concurrent = 2,
+        allow_warnings = false,
+        highlights = {
+            border = 'RenderMarkdownMermaidBorder',
+            text = 'RenderMarkdownMermaidText',
+            edge = 'RenderMarkdownMermaidEdge',
+            edgeLabel = 'RenderMarkdownMermaidEdgeLabel',
+            title = 'RenderMarkdownMermaidTitle',
+            none = 'RenderMarkdownMermaidNone',
+        },
+    })
+<
+`node` (string, default `'node'`)
+  Node executable name or path, invoked directly without a shell.
+
+`timeout` (integer, default `2000`)
+  Milliseconds allowed for a single diagram conversion before terminating its
+  worker and recording a timeout error.
+
+`cache_size` (integer, default `128`)
+  Maximum completed conversions retained in the shared LRU cache.
+
+`max_concurrent` (integer, default `2`)
+  Maximum active conversions per buffer. Conversions are dispatched with
+  visible viewport fences prioritized first, using pooled on-demand Node
+  workers that exit automatically after an idle period.
+
+`allow_warnings` (boolean, default `false`)
+  When `false`, any lovely-mermaid warning rejects partial output and keeps
+  the fence source-only. When `true`, partial output is still rendered and
+  warnings remain visible in `:MermaidPreviewInfo`.
+
+`highlights` (table)
+  Map of semantic span roles (`border`, `text`, `edge`, `edgeLabel`, `title`,
+  `none`) to Neovim highlight group names.
+
+Calling `setup()` again disposes existing workers and clears cached results.
+
+==============================================================================
+5. HIGHLIGHTS                             *render-markdown-mermaid-highlights*
+
+Default highlight groups are created with `default = true` and restored on
+`ColorScheme`, so colorschemes and user config can override them freely:
+
+  Group                            Default link
+  -------------------------------  ------------
+  `RenderMarkdownMermaidBorder`    `Comment`
+  `RenderMarkdownMermaidText`      `Normal`
+  `RenderMarkdownMermaidEdge`      `Operator`
+  `RenderMarkdownMermaidEdgeLabel` `Special`
+  `RenderMarkdownMermaidTitle`     `Title`
+  `RenderMarkdownMermaidNone`      `Normal`
+
+==============================================================================
+6. COMMANDS                                 *render-markdown-mermaid-commands*
+
+                                                          *:MermaidPreviewInfo*
+:MermaidPreviewInfo
+  Display formatted conversion status, display widths, warnings, width
+  fallbacks, and refresh errors for Mermaid fences in the current buffer.
+
+                                                         *:MermaidPreviewRetry*
+:MermaidPreviewRetry
+  Dispose running workers, clear the shared cache, and request refreshes for
+  tracked buffers. Use after fixing Node or restoring `dist/render.mjs`.
+
+==============================================================================
+7. LUA API                                       *render-markdown-mermaid-api*
+
+`require('render_markdown_mermaid').setup({opts})`
+  Configure the plugin and initialize its renderer.
+
+`require('render_markdown_mermaid').parse({ctx})`
+  Custom handler function for `render-markdown.nvim`'s `custom_handlers`.
+
+`require('render_markdown_mermaid').info([{buf}])`
+  Return structured diagnostics for `{buf}` (defaults to current buffer).
+
+`require('render_markdown_mermaid').retry()`
+  Clear the shared cache and retry conversions for tracked buffers.
+
+`require('render_markdown_mermaid').config()`
+  Return a copy of the active (or default) configuration without side effects.
+
+==============================================================================
+8. DIAGNOSTICS                                *render-markdown-mermaid-health*
+
+Run `:checkhealth render_markdown_mermaid` to verify Neovim version, Node
+version, prebuilt bridge presence and smoke test, the public render-markdown
+API, and the Markdown Tree-sitter parser.
+
+vim:tw=78:ts=8:ft=help:norl:
